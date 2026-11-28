@@ -1,22 +1,28 @@
 // Writes a long EPUB 3 book for the smoke test: 40 chapters of about 24,000
 // characters each, plain paragraphs under a heading. No element has an id, so
 // where a place is in it (its CFI) can be worked out from the numbers below.
+// Chapter DRESSED alone links a stylesheet and ends with an image, after its
+// paragraphs, so its CFIs are as every other chapter's.
 // Usage: node e2e/make-long-epub.mjs <output.epub>
 import { writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
+import { png } from './png.mjs'
 import { zip } from './zip.mjs'
 
 export const CHAPTERS = 40
 export const PARAGRAPHS = 120
+export const DRESSED = 1
+// What the stylesheet sets on the chapter's root, read back once it has loaded.
+export const STYLED = '--oriel-styled'
 
 const SENTENCE = 'The road ran on past the mill and the low wall, and the light went slowly over the fields while the carts came home. '
 // Each is about 200 characters, so a chapter is about 24,000.
 export const paragraph = (chapter, number) => `Chapter ${chapter}, paragraph ${number}. ${SENTENCE}${SENTENCE}`.slice(0, 200).trim()
 
-const xhtml = (title, body) => `<?xml version="1.0" encoding="utf-8"?>
+const xhtml = (title, body, head = '') => `<?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en">
-<head><title>${title}</title></head>
+<head><title>${title}</title>${head}</head>
 <body>${body}</body>
 </html>`
 
@@ -40,6 +46,8 @@ const files = () => [
   <manifest>
     <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
 ${numbers(CHAPTERS).map(n => `    <item id="ch${n}" href="ch${n}.xhtml" media-type="application/xhtml+xml"/>`).join('\n')}
+    <item id="dressed" href="dressed.css" media-type="text/css"/>
+    <item id="dot" href="dot.png" media-type="image/png"/>
   </manifest>
   <spine>
 ${numbers(CHAPTERS).map(n => `    <itemref idref="ch${n}"/>`).join('\n')}
@@ -49,7 +57,10 @@ ${numbers(CHAPTERS).map(n => `    <itemref idref="ch${n}"/>`).join('\n')}
 ${numbers(CHAPTERS).map(n => `<li><a href="ch${n}.xhtml">Chapter ${n}</a></li>`).join('\n')}
 </ol></nav>`)],
     ...numbers(CHAPTERS).map(n => [`OEBPS/ch${n}.xhtml`, xhtml(`Chapter ${n}`,
-        `<h1>Chapter ${n}</h1>${numbers(PARAGRAPHS).map(p => `<p>${paragraph(n, p)}</p>`).join('')}`)]),
+        `<h1>Chapter ${n}</h1>${numbers(PARAGRAPHS).map(p => `<p>${paragraph(n, p)}</p>`).join('')}${n === DRESSED ? '<img src="dot.png" alt="" width="8" height="8"/>' : ''}`,
+        n === DRESSED ? '<link rel="stylesheet" type="text/css" href="dressed.css"/>' : '')]),
+    ['OEBPS/dressed.css', `:root { ${STYLED}: yes; }\n`],
+    ['OEBPS/dot.png', png([40, 90, 160], 8, 8)],
 ]
 
 /** The CFI of a character of a paragraph (both from 1); to a later character of it when `to` is given. */

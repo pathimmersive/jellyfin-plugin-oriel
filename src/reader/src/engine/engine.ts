@@ -12,7 +12,7 @@ import type { PageCount, PagesShown } from '../controls/progress'
 import type { Moved, StartAt } from '../position/position'
 import type { Margins, PageTurn } from '../settings/settings'
 import { attachPageInput, type Turn, wheelGesture } from './input'
-import { columnLayout, countPages } from './pages'
+import { columnLayout, countPages, holdSections } from './pages'
 import { type Cfi, createPlaces, createSectionOf } from './places'
 import { guardSelectionDrag } from './selection'
 import { turnPage } from './turn'
@@ -345,6 +345,8 @@ export const openBook = async (
     // The book is made here so its sections are stripped of scripts before any of them loads.
     const book = await makeBook(file)
     stripSections(book)
+    // The view and the page count share the sections, so each counts who holds it.
+    holdSections(book)
     await view.open(book)
     // Slide animates a turn; Scroll lays the book out as one vertical column.
     const applyPageTurn = (): void => {
@@ -606,8 +608,7 @@ export const openBook = async (
         async count(cancelled, marked = []) {
             if (view.isFixedLayout) return null
             layOut()
-            return countPages(view.renderer, view.book, shownStyles, [...hrefs, ...marked], sectionOf, resolve,
-                () => view.renderer.getContents?.()[0]?.index ?? -1, cancelled)
+            return countPages(view.renderer, view.book, shownStyles, [...hrefs, ...marked], sectionOf, resolve, cancelled)
         },
         pageShown(cfi) {
             const contents = view.isFixedLayout ? undefined : view.renderer.getContents?.()[0]
