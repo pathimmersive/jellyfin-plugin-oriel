@@ -343,6 +343,14 @@ check_turns_in_browser() {
     done
 }
 
+# A section the reader turns into while the page count holds it still shows.
+check_sections_in_browser() {
+    local browser
+    for browser in $(browsers webkit chromium); do
+        ORIEL_BASE="$1" ORIEL_SERVER_ID="$server_id" ORIEL_TOKEN="$token" ORIEL_LONG_ID="$long_id"         ORIEL_BROWSER="$browser" node "$reader/e2e/sections.e2e.mjs" || fail "a section the page count held in $browser at $1"
+    done
+}
+
 check_book_scripts_in_browser() {
     local browser
     for browser in $(browsers webkit chromium); do
@@ -1015,6 +1023,7 @@ check_define_in_browser "$base"
 check_failures_in_browser "$base"
 check_leaving_in_browser "$base"
 check_turns_in_browser "$base"
+check_sections_in_browser "$base"
 check_book_scripts_in_browser "$base"
 check_branding_in_browser "$base"
 check_loading_in_browser "$base"

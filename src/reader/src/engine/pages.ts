@@ -91,6 +91,48 @@ interface Section {
     linear?: string
 }
 
+/**
+ * Has each section count who holds it, so the view on screen and the page
+ * count can both load a section and let it go. foliate-js's EPUB loader keeps
+ * one `blob:` URL a section and counts a second load of it only the first
+ * time, so one unload could revoke a section, with its images and styles,
+ * that the other still shows. Here a section is loaded from foliate-js when
+ * its first holder loads it and unloaded when its last lets it go; a section
+ * loaded again waits for an unload still under way.
+ */
+export const holdSections = (book: object): void => {
+    const { sections = [] } = book as { sections?: { load: () => unknown, unload?: () => void }[] }
+    for (const section of sections) {
+        const { load, unload } = section
+        if (!unload) continue
+        let holders = 0
+        let loaded: Promise<unknown> | null = null
+        let settled: Promise<unknown> = Promise.resolve()
+        section.load = () => {
+            holders++
+            if (!loaded) {
+                const loading = settled.then(load)
+                loaded = loading
+                settled = loading.catch(() => {})
+                // A section that failed to load holds nothing; the next load tries again.
+                loading.catch(() => {
+                    if (loaded !== loading) return
+                    loaded = null
+                    holders = 0
+                })
+            }
+            return loaded
+        }
+        section.unload = () => {
+            if (holders === 0) return
+            holders--
+            if (holders || !loaded) return
+            loaded = null
+            settled = settled.then(unload)
+        }
+    }
+}
+
 interface Paginator extends HTMLElement {
     open(book: { dir?: string, sections: Section[] }): void
     goTo(target: { index: number }): Promise<void>
@@ -105,8 +147,9 @@ interface Paginator extends HTMLElement {
  * paginator the size of `shown` (the paginator on screen), with the same gap
  * and `styles`, one section at a time. `hrefs` are the contents links and
  * any other places (CFIs), each given the page it starts on; `sectionOf` gives
- * the section each is in. `showing` is the section on screen, which the
- * count leaves loaded. Returns null when `cancelled` turns true first.
+ * the section each is in. The sections are the view's own, counting who holds
+ * them (`holdSections`), so the count lets go of each as it moves on and
+ * never of one the view holds. Returns null when `cancelled` turns true first.
  */
 export const countPages = async (
     shown: HTMLElement,
@@ -115,7 +158,6 @@ export const countPages = async (
     hrefs: string[],
     sectionOf: (href: string) => number | null,
     resolve: Resolve,
-    showing: () => number,
     cancelled: () => boolean,
 ): Promise<PageCount | null> => {
     const box = shown.getBoundingClientRect()
@@ -130,11 +172,7 @@ export const countPages = async (
         const value = shown.getAttribute(name)
         if (value !== null) counter.setAttribute(name, value)
     }
-    // The sections the reader is not showing are unloaded as the count moves on.
-    const sections = book.sections.map((section, index): Section => ({
-        ...section,
-        unload: () => { if (index !== showing()) section.unload?.() },
-    }))
+    const { sections } = book
     counter.open({ dir: book.dir, sections })
     counter.setStyles(styles)
     host.append(counter)
@@ -178,8 +216,9 @@ export const countPages = async (
         }
         return { sections: pages, entries }
     } finally {
-        // A paginator that never showed a section has nothing to destroy.
-        if (pages.length) counter.destroy()
+        // Destroying the paginator lets go of the section it shows, cancelled or not;
+        // one that never showed a section has nothing to destroy.
+        if (counter.getContents().length) counter.destroy()
         host.remove()
     }
 }
